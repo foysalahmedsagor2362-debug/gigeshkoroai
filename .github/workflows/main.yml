@@ -1,0 +1,41 @@
+name: Convert ImageKit Banner to HLS M3U8
+
+on:
+  push:
+    paths:
+      - '.github/workflows/main.yml'
+  workflow_dispatch:
+
+jobs:
+  build-hls:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install FFmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+
+      - name: Download ImageKit Banner & Convert to 10s M3U8
+        run: |
+          mkdir -p output
+          rm -f output/*
+          curl -L "https://ik.imagekit.io/8tucpofla/Picsart_26-06-09_11-40-49-945.jpg?updatedAt=1780983661374" -o banner.jpg
+
+          ffmpeg -y -loop 1 -i banner.jpg \
+            -f lavfi -i anullsrc=r=48000:cl=stereo \
+            -vf "scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2:black" \
+            -c:v libx264 -profile:v main -level 3.1 -t 10 -r 25 -g 50 -pix_fmt yuv420p \
+            -c:a aac -ar 48000 -b:a 128k \
+            -hls_time 2 -hls_list_size 0 -hls_segment_filename "output/ad_%03d.ts" output/banner_ad.m3u8
+
+      - name: Commit generated HLS files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add output/
+          git diff --staged --quiet || git commit -m "Generate banner_ad.m3u8 from ImageKit"
+          git push
